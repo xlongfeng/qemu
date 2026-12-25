@@ -139,6 +139,12 @@ struct GtkDisplayState {
     VirtualConsole *ptr_owner;
 
     gboolean full_screen;
+#ifdef G_OS_WIN32
+    bool frameless;
+    bool restore_placement;
+    bool placement_valid;
+    WINDOWPLACEMENT window_placement;
+#endif
 
     GdkCursor *null_cursor;
     Notifier mouse_mode_notifier;

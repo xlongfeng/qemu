@@ -1682,9 +1682,85 @@ static void gd_accel_show_menubar(void *opaque)
     gtk_menu_item_activate(GTK_MENU_ITEM(s->show_menubar_item));
 }
 
+#ifdef G_OS_WIN32
+typedef enum GtkViewMode {
+    GD_VIEW_WINDOWED,
+    GD_VIEW_FULLSCREEN,
+    GD_VIEW_FRAMELESS,
+} GtkViewMode;
+
+static void gd_win32_set_view_mode(GtkDisplayState *s, GtkViewMode mode)
+{
+    VirtualConsole *vc = gd_vc_find_current(s);
+    GtkWindow *window = GTK_WINDOW(s->window);
+    HWND hwnd = gdk_win32_window_get_impl_hwnd(
+        gtk_widget_get_window(s->window));
+
+    if (!s->full_screen) {
+        s->window_placement.length = sizeof(s->window_placement);
+        s->placement_valid = GetWindowPlacement(hwnd, &s->window_placement);
+        s->restore_placement = false;
+        s->full_screen = TRUE;
+        gtk_notebook_set_show_tabs(GTK_NOTEBOOK(s->notebook), FALSE);
+        gtk_widget_hide(s->menu_bar);
+        if (vc && vc->type == GD_VC_GFX) {
+            gtk_widget_set_size_request(vc->gfx.drawing_area, -1, -1);
+        }
+    } else if (s->frameless) {
+        gtk_window_unmaximize(window);
+        gtk_window_set_decorated(window, TRUE);
+        s->frameless = false;
+    } else {
+        gtk_window_unfullscreen(window);
+    }
+
+    if (mode == GD_VIEW_FRAMELESS) {
+        s->frameless = true;
+        s->restore_placement = true;
+        gtk_window_set_decorated(window, FALSE);
+        gtk_window_maximize(window);
+    } else if (mode == GD_VIEW_FULLSCREEN) {
+        gtk_window_fullscreen(window);
+    } else {
+        gd_menu_show_tabs(GTK_MENU_ITEM(s->show_tabs_item), s);
+        if (gtk_check_menu_item_get_active(
+                    GTK_CHECK_MENU_ITEM(s->show_menubar_item))) {
+            gtk_widget_show(s->menu_bar);
+        }
+        s->full_screen = FALSE;
+        if (vc && vc->type == GD_VC_GFX) {
+            vc->gfx.scale_x = vc->gfx.preferred_scale;
+            vc->gfx.scale_y = vc->gfx.preferred_scale;
+            if (s->restore_placement && s->placement_valid) {
+                gd_update_geometry_hints(vc);
+            } else {
+                gd_update_windowsize(vc);
+            }
+        }
+        if (s->restore_placement && s->placement_valid) {
+            SetWindowPlacement(hwnd, &s->window_placement);
+        }
+    }
+
+    if (vc) {
+        gd_update_cursor(vc);
+    }
+}
+
+#endif
+
 static void gd_menu_full_screen(GtkMenuItem *item, void *opaque)
 {
     GtkDisplayState *s = opaque;
+#ifdef G_OS_WIN32
+    GtkViewMode mode = GD_VIEW_WINDOWED;
+
+    if (!s->full_screen) {
+        mode = g_strcmp0(g_getenv("GDK_WIN32_LAYERED"), "0") == 0 ?
+               GD_VIEW_FRAMELESS : GD_VIEW_FULLSCREEN;
+    }
+    gd_win32_set_view_mode(s, mode);
+#else
     VirtualConsole *vc = gd_vc_find_current(s);
 
     if (!s->full_screen) {
@@ -1713,6 +1789,7 @@ static void gd_menu_full_screen(GtkMenuItem *item, void *opaque)
     if (vc) {
         gd_update_cursor(vc);
     }
+#endif
 }
 
 static void gd_accel_full_screen(void *opaque)
