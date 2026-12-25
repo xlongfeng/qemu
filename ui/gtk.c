@@ -392,6 +392,41 @@ static void *gd_win32_get_hwnd(VirtualConsole *vc)
 #endif
 }
 
+#ifdef G_OS_WIN32
+static GdkFilterReturn gd_win32_alt_space_filter(GdkXEvent *xevent,
+                                                 GdkEvent *event,
+                                                 gpointer opaque)
+{
+    GtkDisplayState *s = opaque;
+    MSG *msg = xevent;
+    int i;
+
+    if ((msg->message != WM_SYSKEYDOWN && msg->message != WM_SYSKEYUP &&
+         msg->message != WM_SYSCHAR) ||
+        msg->wParam != VK_SPACE || !(msg->lParam & (1u << 29)) ||
+        msg->hwnd != GetFocus()) {
+        return GDK_FILTER_CONTINUE;
+    }
+
+    for (i = 0; i < s->vcs->len; i++) {
+        VirtualConsole *vc = g_ptr_array_index(s->vcs, i);
+
+        if (vc->type == GD_VC_GFX &&
+            qemu_console_is_graphic(vc->gfx.dcl.con) &&
+            gtk_widget_has_focus(vc->focus) &&
+            gd_win32_get_hwnd(vc) == msg->hwnd) {
+            if (msg->message == WM_SYSCHAR) {
+                return GDK_FILTER_REMOVE;
+            }
+            msg->message = msg->message == WM_SYSKEYDOWN ?
+                           WM_KEYDOWN : WM_KEYUP;
+            break;
+        }
+    }
+    return GDK_FILTER_CONTINUE;
+}
+#endif
+
 /** DisplayState Callbacks **/
 
 static void gd_update(DisplayChangeListener *dcl,
@@ -2832,6 +2867,10 @@ static void gtk_display_init(DisplayState *ds, DisplayOptions *opts)
     s->vbox = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
     s->notebook = gtk_notebook_new();
     s->menu_bar = gtk_menu_bar_new();
+
+#ifdef G_OS_WIN32
+    gdk_window_add_filter(NULL, gd_win32_alt_space_filter, s);
+#endif
 
     s->free_scale = FALSE;
 
