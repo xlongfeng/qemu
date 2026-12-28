@@ -703,12 +703,11 @@ static void gd_change_runstate(void *opaque, bool running, RunState state)
     gd_update_caption(s);
 }
 
-static void gd_mouse_mode_change(Notifier *notify, void *data)
+static void gd_mouse_mode_change_bh(void *opaque)
 {
-    GtkDisplayState *s;
+    GtkDisplayState *s = opaque;
     int i;
 
-    s = container_of(notify, GtkDisplayState, mouse_mode_notifier);
     /* release the grab at switching to absolute mode */
     if (s->ptr_owner && qemu_input_is_absolute(s->ptr_owner->gfx.dcl.con)) {
         if (!s->ptr_owner->window) {
@@ -722,6 +721,15 @@ static void gd_mouse_mode_change(Notifier *notify, void *data)
         VirtualConsole *vc = g_ptr_array_index(s->vcs, i);
         gd_update_cursor(vc);
     }
+}
+
+static void gd_mouse_mode_change(Notifier *notify, void *data)
+{
+    GtkDisplayState *s = container_of(notify, GtkDisplayState,
+                                     mouse_mode_notifier);
+
+    /* Input devices can notify from a vCPU thread; GTK needs the UI thread. */
+    qemu_bh_schedule(s->mouse_mode_bh);
 }
 
 /** GTK Events **/
@@ -2855,6 +2863,7 @@ static void gtk_display_init(DisplayState *ds, DisplayOptions *opts)
                                                     GDK_BLANK_CURSOR);
     }
 
+    s->mouse_mode_bh = qemu_bh_new(gd_mouse_mode_change_bh, s);
     s->mouse_mode_notifier.notify = gd_mouse_mode_change;
     qemu_add_mouse_mode_change_notifier(&s->mouse_mode_notifier);
     s->vmse = qemu_add_vm_change_state_handler(gd_change_runstate, s);
@@ -2988,6 +2997,7 @@ static void gtk_display_cleanup(void)
     qemu_del_vm_change_state_handler(s->vmse);
     qemu_console_remove_notifier(&s->console_notifier);
     qemu_remove_mouse_mode_change_notifier(&s->mouse_mode_notifier);
+    qemu_bh_delete(s->mouse_mode_bh);
     gd_clipboard_cleanup(s);
     g_signal_handlers_disconnect_by_func(s->notebook,
                                          G_CALLBACK(gd_change_page), s);
