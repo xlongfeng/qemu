@@ -1275,6 +1275,11 @@
 #
 # @grab-on-hover: Grab keyboard input on mouse hover.
 #
+# @frameless: Start maximized without window decorations.  This takes
+#     precedence over fullscreen, disables fullscreen and zoom
+#     controls, and forces zoom-to-fit off.  Defaults to "off".
+#     (Since 12.0)
+#
 # @zoom-to-fit: Zoom guest display to fit into the host window.  When
 #     turned off the host window will be resized instead.  In case the
 #     display device can notify the guest on window resizes
@@ -1300,6 +1305,7 @@
 { 'struct'  : 'DisplayGTK',
   'data'    : { '*clipboard'         : 'bool',
                 '*grab-on-hover'     : 'bool',
+                '*frameless'         : 'bool',
                 '*zoom-to-fit'       : 'bool',
                 '*show-tabs'         : 'bool',
                 '*show-menubar'      : 'bool',

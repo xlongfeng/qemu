@@ -2256,7 +2256,8 @@ DEF("display", HAS_ARG, QEMU_OPTION_display,
 #endif
 #if defined(CONFIG_GTK)
     "-display gtk[,clipboard=on|off][,full-screen=on|off][,gl=on|off]\n"
-    "            [,grab-on-hover=on|off][,show-tabs=on|off][,show-cursor=on|off]\n"
+    "            [,frameless=on|off][,grab-on-hover=on|off][,show-tabs=on|off]\n"
+    "            [,show-cursor=on|off]\n"
     "            [,window-close=on|off][,show-menubar=on|off][,zoom-to-fit=on|off]\n"
 #endif
 #if defined(CONFIG_VNC)
@@ -2345,6 +2346,11 @@ SRST
                                defaults to "off"
 
         ``full-screen=on|off`` : Start in fullscreen mode
+
+        ``frameless=on|off`` : Start maximized without window decorations,
+                               disabling fullscreen and zoom controls.
+                               Takes precedence over fullscreen and
+                               zoom-to-fit. Defaults to "off".
 
         ``gl=on|off`` : Use OpenGL for displaying
 

@@ -341,7 +341,9 @@ void gd_update_windowsize(VirtualConsole *vc)
 
     gd_update_geometry_hints(vc);
 
-    if (vc->type == GD_VC_GFX && !s->full_screen && !s->free_scale) {
+    if (vc->type == GD_VC_GFX && !s->full_screen && !s->free_scale &&
+        (vc->window || !s->opts->u.gtk.has_frameless ||
+         !s->opts->u.gtk.frameless)) {
         gtk_window_resize(GTK_WINDOW(vc->window ? vc->window : s->window),
                           VC_WINDOW_X_MIN, VC_WINDOW_Y_MIN);
     }
@@ -1691,7 +1693,9 @@ static void gd_menu_full_screen(GtkMenuItem *item, void *opaque)
 static void gd_accel_full_screen(void *opaque)
 {
     GtkDisplayState *s = opaque;
-    gtk_menu_item_activate(GTK_MENU_ITEM(s->full_screen_item));
+    if (gtk_widget_get_sensitive(s->full_screen_item)) {
+        gtk_menu_item_activate(GTK_MENU_ITEM(s->full_screen_item));
+    }
 }
 
 static void gd_menu_zoom_in(GtkMenuItem *item, void *opaque)
@@ -1715,7 +1719,9 @@ static void gd_menu_zoom_in(GtkMenuItem *item, void *opaque)
 static void gd_accel_zoom_in(void *opaque)
 {
     GtkDisplayState *s = opaque;
-    gtk_menu_item_activate(GTK_MENU_ITEM(s->zoom_in_item));
+    if (gtk_widget_get_sensitive(s->zoom_in_item)) {
+        gtk_menu_item_activate(GTK_MENU_ITEM(s->zoom_in_item));
+    }
 }
 
 static void gd_menu_zoom_out(GtkMenuItem *item, void *opaque)
@@ -2684,7 +2690,14 @@ static void gd_create_menu_view(GtkDisplayState *s, DisplayOptions *opts)
         }
     }
 
-    if (s->opts->u.gtk.has_zoom_to_fit) {
+    if (s->opts->u.gtk.has_frameless && s->opts->u.gtk.frameless) {
+        zoom_to_fit = false;
+        gtk_widget_set_sensitive(s->full_screen_item, FALSE);
+        gtk_widget_set_sensitive(s->zoom_in_item, FALSE);
+        gtk_widget_set_sensitive(s->zoom_out_item, FALSE);
+        gtk_widget_set_sensitive(s->zoom_fixed_item, FALSE);
+        gtk_widget_set_sensitive(s->zoom_fit_item, FALSE);
+    } else if (s->opts->u.gtk.has_zoom_to_fit) {
         zoom_to_fit = s->opts->u.gtk.zoom_to_fit;
     }
     if (zoom_to_fit) {
@@ -2837,6 +2850,10 @@ static void gtk_display_init(DisplayState *ds, DisplayOptions *opts)
     g_set_prgname("qemu");
 
     s->window = gtk_window_new(GTK_WINDOW_TOPLEVEL);
+    if (opts->u.gtk.has_frameless && opts->u.gtk.frameless) {
+        gtk_window_set_decorated(GTK_WINDOW(s->window), FALSE);
+        gtk_window_maximize(GTK_WINDOW(s->window));
+    }
     s->vbox = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
     s->notebook = gtk_notebook_new();
     s->menu_bar = gtk_menu_bar_new();
@@ -2908,7 +2925,8 @@ static void gtk_display_init(DisplayState *ds, DisplayOptions *opts)
                              vc && vc->type == GD_VC_VTE);
 #endif
 
-    if (opts->has_full_screen &&
+    if (!(opts->u.gtk.has_frameless && opts->u.gtk.frameless) &&
+        opts->has_full_screen &&
         opts->full_screen) {
         gtk_menu_item_activate(GTK_MENU_ITEM(s->full_screen_item));
     }
