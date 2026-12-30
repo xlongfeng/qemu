@@ -44,6 +44,7 @@
 #include "ui/gtk.h"
 #ifdef G_OS_WIN32
 #include <gdk/gdkwin32.h>
+#include "gtk-win32-shortcuts.h"
 #endif
 #include "ui/win32-kbd-hook.h"
 
@@ -393,6 +394,58 @@ static void *gd_win32_get_hwnd(VirtualConsole *vc)
     return NULL;
 #endif
 }
+
+#ifdef G_OS_WIN32
+static GdkFilterReturn gd_win32_alt_shortcut_filter(GdkXEvent *xevent,
+                                                    GdkEvent *event,
+                                                    gpointer opaque)
+{
+    GtkDisplayState *s = opaque;
+    MSG *msg = xevent;
+    unsigned int modifiers = 0;
+    bool focused = false;
+    bool key_down = false;
+    int i;
+
+    if ((msg->message != WM_SYSKEYDOWN &&
+         msg->message != WM_SYSKEYUP &&
+         msg->message != WM_SYSCHAR) ||
+        msg->wParam != VK_SPACE) {
+        return GDK_FILTER_CONTINUE;
+    }
+
+    if (msg->hwnd == GetFocus()) {
+        for (i = 0; i < s->vcs->len; i++) {
+            VirtualConsole *vc = g_ptr_array_index(s->vcs, i);
+
+            if (vc->type == GD_VC_GFX &&
+                qemu_console_is_graphic(vc->gfx.dcl.con) &&
+                gtk_widget_has_focus(vc->focus) &&
+                gd_win32_get_hwnd(vc) == msg->hwnd) {
+                focused = true;
+                /* Reuse guest key state if modifiers change before release. */
+                key_down = qkbd_state_key_get(vc->gfx.kbd, KEY_SPACE);
+                break;
+            }
+        }
+    }
+
+    if (GetKeyState(VK_LMENU) & 0x8000) {
+        modifiers |= GD_WIN32_MOD_LALT;
+    }
+    if (GetKeyState(VK_RMENU) & 0x8000) {
+        modifiers |= GD_WIN32_MOD_RALT;
+    }
+    if (GetKeyState(VK_CONTROL) & 0x8000) {
+        modifiers |= GD_WIN32_MOD_CTRL;
+    }
+    if ((GetKeyState(VK_LWIN) | GetKeyState(VK_RWIN)) & 0x8000) {
+        modifiers |= GD_WIN32_MOD_WIN;
+    }
+    return gd_win32_shortcut_filter(msg, key_down, focused, modifiers) ?
+           GDK_FILTER_REMOVE : GDK_FILTER_CONTINUE;
+}
+#endif
 
 /** DisplayState Callbacks **/
 
@@ -2858,6 +2911,10 @@ static void gtk_display_init(DisplayState *ds, DisplayOptions *opts)
     s->notebook = gtk_notebook_new();
     s->menu_bar = gtk_menu_bar_new();
 
+#ifdef G_OS_WIN32
+    gdk_window_add_filter(NULL, gd_win32_alt_shortcut_filter, s);
+#endif
+
     s->free_scale = FALSE;
 
     /* Mostly LC_MESSAGES only. See early_gtk_display_init() for details. For
@@ -3012,6 +3069,9 @@ static void gtk_display_cleanup(void)
     if (!s) {
         return;
     }
+#ifdef G_OS_WIN32
+    gdk_window_remove_filter(NULL, gd_win32_alt_shortcut_filter, s);
+#endif
     qemu_del_vm_change_state_handler(s->vmse);
     qemu_console_remove_notifier(&s->console_notifier);
     qemu_remove_mouse_mode_change_notifier(&s->mouse_mode_notifier);

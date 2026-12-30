@@ -171,6 +171,11 @@ if have_system
       genh, qemuutil, qom
     ],
   }
+  if host_os == 'windows' and gtk.found()
+    tests += {
+      'test-gtk-win32-shortcuts': [meson.project_source_root() / 'ui/gtk-win32-shortcuts.c'],
+    }
+  endif
   if config_host_data.get('CONFIG_INOTIFY1')
     tests += {'test-util-filemonitor': []}
   endif
