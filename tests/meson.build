@@ -90,3 +90,14 @@ subdir('qtest')
 subdir('migration-stress')
 subdir('functional')
 subdir('tracetool')
+
+if host_os == 'windows' and gtk.found() and \
+   'CONFIG_TCG' in config_all_accel and 'qemu-system-x86_64' in emulators
+  gtk_test_qemu = emulators['qemu-system-x86_64']
+  test('gtk-frameless-popup', python,
+       args: [files('functional/x86_64/test_gtk_frameless_popup.py'),
+              gtk_test_qemu.full_path()],
+       depends: gtk_test_qemu,
+       suite: 'gui',
+       timeout: 180)
+endif

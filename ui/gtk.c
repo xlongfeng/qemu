@@ -1688,7 +1688,8 @@ static void gd_menu_show_menubar(GtkMenuItem *item, void *opaque)
     GtkDisplayState *s = opaque;
     VirtualConsole *vc = gd_vc_find_current(s);
 
-    if (s->full_screen) {
+    if (s->full_screen ||
+        (s->opts->u.gtk.has_frameless && s->opts->u.gtk.frameless)) {
         return;
     }
 
@@ -1707,7 +1708,21 @@ static void gd_menu_show_menubar(GtkMenuItem *item, void *opaque)
 static void gd_accel_show_menubar(void *opaque)
 {
     GtkDisplayState *s = opaque;
-    gtk_menu_item_activate(GTK_MENU_ITEM(s->show_menubar_item));
+
+    if (s->opts->u.gtk.has_frameless && s->opts->u.gtk.frameless) {
+        GdkEvent *event = gtk_get_current_event();
+
+        /* The popup can consume releases for keys already sent to the guest. */
+        gtk_release_modifiers(s);
+        gtk_menu_popup_at_widget(GTK_MENU(s->menu_bar), s->window,
+                                 GDK_GRAVITY_NORTH_WEST,
+                                 GDK_GRAVITY_NORTH_WEST, event);
+        if (event) {
+            gdk_event_free(event);
+        }
+    } else {
+        gtk_menu_item_activate(GTK_MENU_ITEM(s->show_menubar_item));
+    }
 }
 
 static void gd_menu_full_screen(GtkMenuItem *item, void *opaque)
@@ -2786,6 +2801,9 @@ static void gd_create_menu_view(GtkDisplayState *s, DisplayOptions *opts)
 
     s->show_menubar_item = gtk_check_menu_item_new_with_mnemonic(
             _("Show Menubar"));
+    if (opts->u.gtk.has_frameless && opts->u.gtk.frameless) {
+        gtk_widget_set_no_show_all(s->show_menubar_item, TRUE);
+    }
     gtk_check_menu_item_set_active(GTK_CHECK_MENU_ITEM(s->show_menubar_item),
                                    !opts->u.gtk.has_show_menubar ||
                                    opts->u.gtk.show_menubar);
@@ -2909,7 +2927,12 @@ static void gtk_display_init(DisplayState *ds, DisplayOptions *opts)
     }
     s->vbox = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
     s->notebook = gtk_notebook_new();
-    s->menu_bar = gtk_menu_bar_new();
+    if (opts->u.gtk.has_frameless && opts->u.gtk.frameless) {
+        s->menu_bar = gtk_menu_new();
+        gtk_menu_attach_to_widget(GTK_MENU(s->menu_bar), s->window, NULL);
+    } else {
+        s->menu_bar = gtk_menu_bar_new();
+    }
 
 #ifdef G_OS_WIN32
     gdk_window_add_filter(NULL, gd_win32_alt_shortcut_filter, s);
@@ -2956,7 +2979,11 @@ static void gtk_display_init(DisplayState *ds, DisplayOptions *opts)
 
     gd_update_caption(s);
 
-    gtk_box_pack_start(GTK_BOX(s->vbox), s->menu_bar, FALSE, TRUE, 0);
+    if (opts->u.gtk.has_frameless && opts->u.gtk.frameless) {
+        gtk_widget_show_all(s->menu_bar);
+    } else {
+        gtk_box_pack_start(GTK_BOX(s->vbox), s->menu_bar, FALSE, TRUE, 0);
+    }
     gtk_box_pack_start(GTK_BOX(s->vbox), s->notebook, TRUE, TRUE, 0);
 
     gtk_container_add(GTK_CONTAINER(s->window), s->vbox);
@@ -2970,7 +2997,8 @@ static void gtk_display_init(DisplayState *ds, DisplayOptions *opts)
         }
     }
 
-    if (opts->u.gtk.has_show_menubar &&
+    if (!(opts->u.gtk.has_frameless && opts->u.gtk.frameless) &&
+        opts->u.gtk.has_show_menubar &&
         !opts->u.gtk.show_menubar) {
         gtk_widget_hide(s->menu_bar);
     }
@@ -3080,6 +3108,9 @@ static void gtk_display_cleanup(void)
     g_signal_handlers_disconnect_by_func(s->notebook,
                                          G_CALLBACK(gd_change_page), s);
     g_clear_pointer(&s->vcs, g_ptr_array_unref);
+    if (s->opts->u.gtk.has_frameless && s->opts->u.gtk.frameless) {
+        g_clear_pointer(&s->menu_bar, gtk_widget_destroy);
+    }
     g_clear_pointer(&s->window, gtk_widget_destroy);
     g_clear_object(&s->null_cursor);
     g_clear_pointer(&gtk_display_state, g_free);

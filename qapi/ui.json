@@ -1277,7 +1277,8 @@
 #
 # @frameless: Start maximized without window decorations.  This takes
 #     precedence over fullscreen, disables fullscreen and zoom
-#     controls, and forces zoom-to-fit off.  Defaults to "off".
+#     controls, and forces zoom-to-fit off.  The menubar is replaced
+#     by a popup menu opened with Ctrl+Alt+M.  Defaults to "off".
 #     (Since 12.0)
 #
 # @zoom-to-fit: Zoom guest display to fit into the host window.  When
@@ -1291,7 +1292,8 @@
 #     graphical interfaces (e.g. VGA and virtual console character
 #     devices) by default.  (Since 7.1)
 #
-# @show-menubar: Display the main window menubar.  Defaults to "on".
+# @show-menubar: Display the main window menubar.  Ignored in
+#     frameless mode.  Defaults to "on".
 #     (Since 8.0)
 #
 # @keep-aspect-ratio: Keep width/height aspect ratio of guest content
